@@ -447,68 +447,7 @@ def get_gpt_analysis(payload, is_first_run, last_status):
 
 # ================= MAIN LOOP =================
 
-def test_browser_connection():
-    """Test browser setup dan koneksi ChatGPT"""
-    print("🔍 Testing browser setup...")
-    
-    with sync_playwright() as p:
-        try:
-            browser = p.chromium.launch_persistent_context(
-                user_data_dir=USER_DATA_DIR,
-                headless=False,
-                channel="chrome",
-                viewport={"width": 1000, "height": 800},
-                args=[
-                    "--disable-blink-features=AutomationControlled",
-                    "--disable-gpu",
-                    "--disable-software-rasterizer", 
-                    "--disable-dev-shm-usage",
-                    "--no-sandbox",
-                    "--disable-extensions",
-                    "--disable-background-networking",
-                ]
-            )
-            
-            page = browser.pages[0]
-            page.set_default_timeout(30000)
-            
-            print("✅ Browser launched successfully!")
-            print("🌐 Testing Google connection...")
-            
-            page.goto("https://google.com")
-            print("✅ Google accessible!")
-            
-            print("🤖 Navigating to ChatGPT...")
-            page.goto(CHATGPT_URL)
-            
-            print("\n" + "="*60)
-            print("  BROWSER SETUP COMPLETE!")
-            print("  Please complete manual steps:")
-            print("  1. Login to ChatGPT if required")
-            print("  2. Complete any Cloudflare verification")
-            print("  3. Ensure chat interface is ready")
-            print("="*60)
-            
-            input("\n>>> Press ENTER when ChatGPT is ready to continue...")
-            
-            # Test prompt input
-            try:
-                page.wait_for_selector("#prompt-textarea", state="visible", timeout=10000)
-                print("✅ ChatGPT interface ready!")
-                browser.close()
-                return True
-            except:
-                print("⚠️ ChatGPT interface not ready, but continuing...")
-                browser.close()
-                return True
-                
-        except Exception as e:
-            print(f"❌ Browser setup failed: {e}")
-            print("💡 Try these solutions:")
-            print("   - Install Google Chrome")
-            print("   - Check internet connection") 
-            print("   - Remove 'channel=\"chrome\"' from code if needed")
-            return False
+# ================= MAIN LOOP =================
 
 def main():
     print(f"⚡ GPT-EA Starting | {SYMBOL} M15 | Magic: {MAGIC_NUMBER}")
@@ -545,59 +484,85 @@ def main():
         while True:
             now = datetime.now()
             
-            # Trigger tiap close candle M15 (detik 0-30)
-            if now.minute % 15 == 0 and 0 <= now.second < 30:
-            current_id = f"{now.hour}:{now.minute}"
-            if last_candle_id == current_id:
-                time.sleep(1)
+            # FIRST RUN: Langsung eksekusi tanpa menunggu interval
+            if is_first_run:
+                print(f"\n🚀 FIRST RUN: Immediate execution at {now.strftime('%H:%M:%S')}")
+                
+                # Check MT5 connection
+                if not check_mt5_connection():
+                    print("❌ MT5 connection failed on first run")
+                    break
+                
+                # Ambil data candle yang sudah close (100 candle)
+                data = get_ohlc_data(count=100)
+                trade_status = "First Run - Initial Analysis"
+                
+                print(f"📊 First run: Fetching 100 historical candles")
+                
+                # Kirim ke GPT
+                if data:
+                    signal = get_gpt_analysis(data, is_first_run, trade_status)
+                    
+                    if signal:
+                        print("✅ First Signal Valid. Cek Confidence...")
+                        conf = signal.get("confidence_level", "low").lower()
+                        
+                        if conf in ["high", "medium"]:
+                            execute_grid_trade(signal)
+                            print("🔹 Mode beralih ke: INTERVAL MONITORING (15M)")
+                        else:
+                            print(f"⚠️ First confidence '{conf}' terlalu rendah. Skip trade.")
+                    else:
+                        print("⚠️ First run failed to get valid signal")
+                
+                # Set first_run = False setelah eksekusi pertama
+                is_first_run = False
+                print("⏰ Now switching to 15-minute interval monitoring...")
                 continue
             
-            print(f"\n⏰ NEW CANDLE: {current_id}")
-            
-            # Check MT5 connection stability
-            if not check_mt5_connection():
-                print("❌ MT5 connection failed, skipping this candle")
+            # SUBSEQUENT RUNS: Trigger tiap close candle M15 (detik 0-30)
+            if now.minute % 15 == 0 and 0 <= now.second < 30:
+                current_id = f"{now.hour}:{now.minute}"
+                if last_candle_id == current_id:
+                    time.sleep(1)
+                    continue
+                
+                print(f"\n⏰ NEW CANDLE: {current_id}")
+                
+                # Check MT5 connection stability
+                if not check_mt5_connection():
+                    print("❌ MT5 connection failed, skipping this candle")
+                    last_candle_id = current_id
+                    time.sleep(60)
+                    continue
+                time.sleep(3) # Tunggu MT5 sync
+
+                # Ambil data untuk update (50 candle cukup)
+                fetch_count = 50
+                data = get_ohlc_data(count=fetch_count)
+                
+                # Cek Status Trade Terakhir
+                trade_status = check_previous_trade_status()
+                
+                print(f"📊 Update: Fetching {fetch_count} data | Status: {trade_status}")
+
+                # Kirim ke GPT
+                if data:
+                    signal = get_gpt_analysis(data, False, trade_status)  # is_first_run = False
+                    
+                    if signal:
+                        print("✅ Update Signal Valid. Cek Confidence...")
+                        conf = signal.get("confidence_level", "low").lower()
+                        
+                        if conf in ["high", "medium"]:
+                            execute_grid_trade(signal)
+                        else:
+                            print(f"⚠️ Confidence '{conf}' terlalu rendah. Skip trade.")
+                
                 last_candle_id = current_id
                 time.sleep(60)
-                continue
-            time.sleep(3) # Tunggu MT5 sync
-
-            # 1. Tentukan Jumlah Data
-            # Run pertama 100, selanjutnya 50 (cukup untuk context + update)
-            fetch_count = 100 if is_first_run else 50
-            
-            # 2. Ambil Data OHLC
-            data = get_ohlc_data(count=fetch_count)
-            
-            # 3. Cek Status Trade Terakhir (Hanya jika bukan run pertama)
-            trade_status = "Baru mulai (First Run)"
-            if not is_first_run:
-                trade_status = check_previous_trade_status()
-            
-            print(f"📊 Fetching {fetch_count} data | Status: {trade_status}")
-
-            # 4. Kirim ke GPT
-            if data:
-                signal = get_gpt_analysis(data, is_first_run, trade_status)
-                
-                if signal:
-                    print("✅ Signal Valid. Cek Confidence...")
-                    conf = signal.get("confidence_level", "low").lower()
-                    
-                    if conf in ["high", "medium"]:
-                        execute_grid_trade(signal)
-                        
-                        # Set flag first_run jadi False setelah sukses mengirim order pertama
-                        if is_first_run:
-                            is_first_run = False
-                            print("🔹 Mode beralih ke: UPDATE (30-50 data)")
-                    else:
-                        print(f"⚠️ Confidence '{conf}' terlalu rendah. Skip trade.")
-            
-            last_candle_id = current_id
-            time.sleep(60)
-        else:
-            time.sleep(1)
+            else:
+                time.sleep(1)
 
     except KeyboardInterrupt:
         print("\n🛑 Trading stopped by user")

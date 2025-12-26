@@ -1,0 +1,58 @@
+# GPTrade .gitignore
+
+# Config files with sensitive data
+config.py
+
+# Browser user data (contains session, cache, etc.)
+gptrade_user_data/
+*_user_data/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environment
+venv/
+env/
+ENV/
+.venv/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Log files
+*.log
+logs/
+
+# Trading data & backups
+*.csv
+*.xlsx
+data/
+backups/
+
+# Temporary files
+*.tmp
+*.bak
+temp/
+
+# MT5 related
+*.ex5
+*.mq5
+Experts/
+MQL5/
+
+# Environment variables
+.env
+.env.local
+.env.production

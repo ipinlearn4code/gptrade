@@ -1,0 +1,6 @@
+2025/12/27-04:27:38.305 267c Reusing MANIFEST E:\code\gptrade\gpt_user_data\Default\Local Storage\leveldb/MANIFEST-000001
+2025/12/27-04:27:38.310 267c Recovering log #4
+2025/12/27-04:27:38.312 267c Reusing old log E:\code\gptrade\gpt_user_data\Default\Local Storage\leveldb/000004.log 
+2025/12/27-04:27:45.081 123c Level-0 table #8: started
+2025/12/27-04:27:45.085 123c Level-0 table #8: 30746 bytes OK
+2025/12/27-04:27:45.087 123c Delete type=0 #4
